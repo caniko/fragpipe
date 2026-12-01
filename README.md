@@ -9,9 +9,9 @@
 Bare-metal multiplayer and Android device test orchestration.
 
 Fragpipe owns local, bare-metal, SSH, and Android-device smoke testing for
-projects that can expose deterministic command-line launch modes. It does not
-replace cluster harnesses such as steampipe; those remain better suited for VM,
-Steam, chaos, and isolated-host orchestration.
+projects that can expose deterministic CLI launch modes. It does not replace
+cluster harnesses such as steampipe, which remain better suited for VM, Steam,
+chaos, and isolated-host orchestration.
 
 ## WebRTC 1v1
 
@@ -21,9 +21,9 @@ From a Chessbender checkout with `fragpipe.toml`:
 fragpipe webrtc-1v1 --max-runs 1
 ```
 
-The flow starts a local listening peer, waits for `WEBRTC_JOIN_ADDR=...`,
-rewrites wildcard or loopback listen addresses to a reachable local IP, then
-starts the remote joining peer over SSH.
+Starts a local listening peer, waits for `WEBRTC_JOIN_ADDR=...`, rewrites
+wildcard or loopback listen addresses to a reachable local IP, then starts the
+remote joining peer over SSH.
 
 ## Direct LAN 1v1
 
@@ -36,34 +36,34 @@ marker in both logs:
 fragpipe direct-1v1 --config fragpipe.toml --remote nomad --headless --max-runs 1
 ```
 
-The game config owns the host/join arguments and direct-link address. Fragpipe
-supports the LAN transport here; Steam remains a separate cluster workflow.
-Remote processes receive a per-peer PID file so a failed run can be stopped
-without killing unrelated games.
+The game config owns host/join arguments and the direct-link address. This
+runner supports LAN transport; Steam stays a separate cluster workflow.
+Per-peer PID files let cleanup stop failed remote runs without killing
+unrelated games.
 
-Each non-dry run also preserves `logs/fragpipe/direct-1v1/run-NN/` with the
-local listener log, remote log tail, and JSON result report. Override this
-directory with `[direct].artifact_dir` when a project keeps evidence elsewhere.
+Each non-dry run preserves the local listener log, remote log tail, and JSON
+result report under `logs/fragpipe/direct-1v1/run-NN/` (override with
+`[direct].artifact_dir`).
 
 ## Direct LAN Tournament
 
-`direct-tournament` runs one local tournament coordinator, additional local
-players, and multiple players on one SSH peer. The project config owns the
-player split and arguments. Every process must reach the configured completion
-marker and exit successfully.
+`direct-tournament` runs one local coordinator, additional local players, and
+multiple players on one SSH peer; the project config owns the player split and
+arguments. Every process must reach the configured completion marker and exit
+successfully.
 
 ```bash
 fragpipe direct-tournament --config fragpipe.toml --remote nomad --max-runs 1
 ```
 
-Remote tournament players use distinct PID and log files, so cleanup only
-stops processes belonging to that run. Complete per-player logs and the JSON
-report are preserved below `[tournament].artifact_dir`.
+Remote players get distinct PID and log files so cleanup only stops that run's
+processes. Complete per-player logs and the JSON report are saved under
+`[tournament].artifact_dir`.
 
 ## Ship
 
 `ship` builds with `[game].build_command`, deploys to a peer, and with
-`--restart` relaunches it. Tests never gate a ship by default. Pass
+`--restart` relaunches it. Tests do not gate a ship by default; pass
 `--require-green` to run `[game].test_command` first and abort on failure:
 
 ```bash
@@ -72,10 +72,9 @@ fragpipe ship --remote nomad --restart --require-green
 
 ### Restricted SSH peers
 
-Set `restricted = true` on a remote that authenticates through an OpenSSH
-forced command. Restricted peers send typed lifecycle requests to
-`fragpipe ssh-gate`; rsync uploads are write-only, cannot delete, and remain
-inside the configured root.
+Set `restricted = true` on remotes using an OpenSSH forced command. Restricted
+peers send typed lifecycle requests to `fragpipe ssh-gate`; rsync uploads are
+write-only, cannot delete, and stay inside the configured root.
 
 ```toml
 [[remote]]
@@ -91,36 +90,36 @@ The authorized key's forced command fixes every server-side path:
 restrict,command="fragpipe ssh-gate --root /var/lib/regicide-peer/fragpipe --binary chessbender-game --log-file game.log --pid-file .fragpipe.pid --rrsync /run/current-system/sw/bin/rrsync" ssh-ed25519 ...
 ```
 
-Use an absolute path to the `rrsync` executable, not `rsync`. The gate rejects
-interactive shells, arbitrary commands, path traversal, forwarding, and
-unknown protocol fields.
+Pass an absolute path to `rrsync`, not `rsync`. The gate rejects interactive
+shells, arbitrary commands, path traversal, forwarding, and unknown protocol
+fields.
 
 ## Android 1v1
 
-`android-1v1` starts a desktop listening peer and launches an Android joining
-peer from a configured APK:
+`android-1v1` starts a desktop listener and launches an Android joining peer
+from the configured APK:
 
 ```bash
 fragpipe android-1v1 --config examples/chessbender.toml --max-runs 1
 ```
 
-The Android config controls whether fragpipe boots an emulator or uses a
-physical device selected by `adb_serial`. The APK build command is project
-specific; fragpipe only runs it, installs the APK, pushes the rendezvous file,
-captures logcat, and records per-run artifacts.
+The Android config determines whether fragpipe boots an emulator or targets a
+physical device by `adb_serial`. Projects define the APK build command;
+fragpipe only runs it, installs the APK, pushes the rendezvous file, captures
+logcat, and saves per-run artifacts.
 
 ## Android UI
 
 `android-ui` launches the configured full app, waits briefly for startup,
-asserts that the Android display is landscape, captures a screenshot, and
-stores logcat plus a JSON report:
+asserts a landscape Android display, captures a screenshot, and saves logcat
+plus a JSON report:
 
 ```bash
 fragpipe android-ui --config examples/chessbender.toml --max-runs 1
 ```
 
-For the semantic visual matrix, select the explicit fixture catalog (or a
-glob). Each fixture is written to the Android launch contract and the app must
+For the semantic visual matrix, select the explicit fixture catalog or a glob.
+Fragpipe writes each fixture to the Android launch contract, and the app must
 acknowledge it before fragpipe accepts the screenshot:
 
 ```bash
@@ -128,19 +127,18 @@ fragpipe android-ui --config examples/chessbender.toml --visual-fixtures all
 fragpipe android-ui --config examples/chessbender.toml --visual-fixtures 'battle_*'
 ```
 
-The current catalog is `main_menu`, `settings`, `game_browser`,
-`quick_match`, `host_lobby`, `awaiting_room`, `chat`, `battle_hud`,
-`tactics_draft`, `board_formation`, `game_over`, and
-`android_steam_unavailable`. A fixture is not considered covered merely
-because it has a name: the app acknowledgement and the downstream visual
-rubric evidence manifest are required.
+Catalog: `main_menu`, `settings`, `game_browser`, `quick_match`, `host_lobby`,
+`awaiting_room`, `chat`, `battle_hud`, `tactics_draft`, `board_formation`,
+`game_over`, and `android_steam_unavailable`. Naming a fixture does not count
+as coverage; both app acknowledgement and the downstream visual rubric evidence
+manifest are required.
 
-If `launch_config_path` is customized, fragpipe also mirrors the fixture
-request to the canonical `/data/local/tmp/chessbender-launch.json` path used
-by the Regicide client, so fixture selection cannot silently disappear.
+When `launch_config_path` is customized, fragpipe also mirrors the fixture
+request to `/data/local/tmp/chessbender-launch.json` (the Regicide client's
+canonical path) so fixture selection cannot silently disappear.
 
-Use `android-doctor` to validate SDK, adb, APK, target, package, and activity
-configuration before running a loop:
+Run `android-doctor` before a loop to validate SDK, adb, APK, target, package,
+and activity configuration:
 
 ```bash
 fragpipe android-doctor --config examples/chessbender.toml
@@ -148,9 +146,9 @@ fragpipe android-doctor --config examples/chessbender.toml
 
 ## Remote Android workers
 
-Named slots let the local build and test process use emulators or devices on
-another PC through a loopback-only SSH tunnel. Worker configuration defaults
-to `$XDG_CONFIG_HOME/fragpipe/workers.toml`:
+Named slots expose emulators or devices on another PC to local builds and
+tests over a loopback-only SSH tunnel. Worker config defaults to
+`$XDG_CONFIG_HOME/fragpipe/workers.toml`:
 
 ```toml
 [[android_worker]]
@@ -166,11 +164,10 @@ adb_serial = "emulator-5554"
 systemd_unit = "canix-android-aosp35-0.service"
 ```
 
-Use one slot with the existing runners, or lease several slots for a local
-command. Multiple slots must belong to the same worker and preserve command
-line order in `FRAGPIPE_ANDROID_SERIAL_0`, `_1`, and so on.
-`local_port` is the first tunnel port; later slots use consecutive ports so
-separate slots can be leased concurrently.
+Pass one slot to existing runners, or lease several for a local command. All
+slots in a lease must belong to one worker; `FRAGPIPE_ANDROID_SERIAL_0`, `_1`,
+and so on follow command-line order. `local_port` is the first tunnel port;
+later slots use consecutive ports so separate slots can be leased concurrently.
 
 ```bash
 fragpipe android-doctor --config examples/chessbender.toml --slot nomad-aosp35-0
@@ -179,15 +176,14 @@ fragpipe android-with --slot nomad-aosp35-0 --slot nomad-aosp35-1 -- ./test.sh
 
 ## MCP and Codex Plugin
 
-Fragpipe also ships a `fragpipe-mcp` binary plus Codex plugin metadata. The MCP
+Fragpipe ships a `fragpipe-mcp` binary and Codex plugin metadata. The MCP
 server exposes the same fix-loop surface for direct LAN, native WebRTC, Android
-WebRTC, Android UI, Android doctor, and cross-platform matrix runs.
-
-Run the packaged MCP server with:
+WebRTC, Android UI, Android doctor, and cross-platform matrix runs. Run it
+with:
 
 ```bash
 nix run git+ssh://git@github.com/caniko/fragpipe.git#fragpipe-mcp
 ```
 
-The plugin manifest lives at `.codex-plugin/plugin.json`, the MCP server config
-lives at `.mcp.json`, and fix-loop skills live under `skills/`.
+The plugin manifest is at `.codex-plugin/plugin.json`, MCP server config at
+`.mcp.json`, and fix-loop skills under `skills/`.
