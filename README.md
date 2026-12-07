@@ -19,11 +19,14 @@ From a Chessbender checkout with `fragpipe.toml`:
 
 ```bash
 fragpipe webrtc-1v1 --max-runs 1
+fragpipe webrtc-1v1 --remote nomad --max-runs 1
 ```
 
-Starts a local listening peer, waits for `WEBRTC_JOIN_ADDR=...`, rewrites
-wildcard or loopback listen addresses to a reachable local IP, then starts the
-remote joining peer over SSH.
+By default, `webrtc-1v1` starts both the listening peer and joining peer
+locally, waiting for `WEBRTC_JOIN_ADDR=...`. Pass `--remote <name>` to run the
+joining peer over SSH; in SSH mode, configure a reachable `[webrtc].local_ip`
+so fragpipe can rewrite wildcard or loopback listen addresses to a reachable
+local IP before starting the remote peer.
 
 ## Direct LAN 1v1
 
@@ -47,10 +50,10 @@ result report under `logs/fragpipe/direct-1v1/run-NN/` (override with
 
 ## Direct LAN Tournament
 
-`direct-tournament` runs one local coordinator, additional local players, and
-multiple players on one SSH peer; the project config owns the player split and
-arguments. Every process must reach the configured completion marker and exit
-successfully.
+`direct-tournament` runs one local coordinator, optional additional local
+players, and one or more players on one unrestricted SSH peer (restricted SSH
+peers are rejected); the project config owns the player split and arguments.
+Every process must reach the configured completion marker and exit successfully.
 
 ```bash
 fragpipe direct-tournament --config fragpipe.toml --remote nomad --max-runs 1
@@ -90,11 +93,15 @@ The authorized key's forced command fixes every server-side path:
 restrict,command="fragpipe ssh-gate --root /var/lib/regicide-peer/fragpipe --binary chessbender-game --log-file game.log --pid-file .fragpipe.pid --rrsync /run/current-system/sw/bin/rrsync" ssh-ed25519 ...
 ```
 
-Pass an absolute path to `rrsync`, not `rsync`. The gate rejects interactive
-shells, arbitrary commands, path traversal, forwarding, and unknown protocol
-fields.
+Pass an absolute path to `rrsync`, not `rsync`. Keep OpenSSH's `restrict` key
+option to disable forwarding; `fragpipe ssh-gate` rejects interactive shells,
+arbitrary commands, path traversal, and unknown protocol fields.
 
 ## Android 1v1
+
+The example config below ships with its `[android]` section commented out;
+uncomment and fill in `[android]` in your config before running any of the
+Android commands below.
 
 `android-1v1` starts a desktop listener and launches an Android joining peer
 from the configured APK:
@@ -118,27 +125,29 @@ plus a JSON report:
 fragpipe android-ui --config examples/chessbender.toml --max-runs 1
 ```
 
-For the semantic visual matrix, select the explicit fixture catalog or a glob.
-Fragpipe writes each fixture to the Android launch contract, and the app must
-acknowledge it before fragpipe accepts the screenshot:
+For the semantic visual matrix, `all` and globs select from the project's
+configured `[android].visual_fixtures` list rather than a built-in catalog.
+Fragpipe writes each selected fixture to the Android launch contract, and the
+app must acknowledge it before fragpipe accepts the screenshot:
 
 ```bash
 fragpipe android-ui --config examples/chessbender.toml --visual-fixtures all
 fragpipe android-ui --config examples/chessbender.toml --visual-fixtures 'battle_*'
 ```
 
-Catalog: `main_menu`, `settings`, `game_browser`, `quick_match`, `host_lobby`,
-`awaiting_room`, `chat`, `battle_hud`, `tactics_draft`, `board_formation`,
-`game_over`, and `android_steam_unavailable`. Naming a fixture does not count
-as coverage; both app acknowledgement and the downstream visual rubric evidence
-manifest are required.
+Example fixture names: `main_menu`, `settings`, `game_browser`,
+`quick_match`, `host_lobby`, `awaiting_room`, `chat`, `battle_hud`,
+`tactics_draft`, `board_formation`, `game_over`, and
+`android_steam_unavailable`. Naming a fixture does not count as coverage; both
+app acknowledgement and the downstream visual rubric evidence manifest are
+required.
 
 When `launch_config_path` is customized, fragpipe also mirrors the fixture
 request to `/data/local/tmp/chessbender-launch.json` (the Regicide client's
 canonical path) so fixture selection cannot silently disappear.
 
-Run `android-doctor` before a loop to validate SDK, adb, APK, target, package,
-and activity configuration:
+Run `android-doctor` before a loop to validate SDK, adb, APK, and target setup
+and print the configured package and activity values:
 
 ```bash
 fragpipe android-doctor --config examples/chessbender.toml
@@ -165,9 +174,11 @@ systemd_unit = "canix-android-aosp35-0.service"
 ```
 
 Pass one slot to existing runners, or lease several for a local command. All
-slots in a lease must belong to one worker; `FRAGPIPE_ANDROID_SERIAL_0`, `_1`,
-and so on follow command-line order. `local_port` is the first tunnel port;
-later slots use consecutive ports so separate slots can be leased concurrently.
+slots in a lease must belong to one worker and share one SSH tunnel;
+`FRAGPIPE_ANDROID_SERIAL_0`, `_1`, and so on follow command-line order. The
+tunnel's local port is `local_port` plus the first requested slot's zero-based
+position in the worker config, so leases starting at different slots can run
+concurrently.
 
 ```bash
 fragpipe android-doctor --config examples/chessbender.toml --slot nomad-aosp35-0
