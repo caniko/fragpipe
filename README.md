@@ -44,9 +44,9 @@ runner supports LAN transport; Steam stays a separate cluster workflow.
 Per-peer PID files let cleanup stop failed remote runs without killing
 unrelated games.
 
-Each non-dry run preserves the local listener log, remote log tail, and JSON
-result report under `logs/fragpipe/direct-1v1/run-NN/` (override with
-`[direct].artifact_dir`).
+Each non-dry run makes a best-effort attempt to preserve the local listener
+log, remote log tail, and JSON result report under
+`logs/fragpipe/direct-1v1/run-NN/` (override with `[direct].artifact_dir`).
 
 ## Direct LAN Tournament
 
@@ -59,9 +59,10 @@ Every process must reach the configured completion marker and exit successfully.
 fragpipe direct-tournament --config fragpipe.toml --remote nomad --max-runs 1
 ```
 
-Remote players get distinct PID and log files so cleanup only stops that run's
-processes. Complete per-player logs and the JSON report are saved under
-`[tournament].artifact_dir`.
+Remote players use per-player-index PID and log files (not per-run IDs); startup
+and cleanup stop processes via those player PID files, so do not run concurrent
+tournaments sharing the same remote directory. Per-player logs and the JSON
+report are saved on a best-effort basis under `[tournament].artifact_dir`.
 
 ## Ship
 
@@ -148,9 +149,10 @@ When `launch_config_path` is customized, fragpipe also mirrors the fixture
 request to `/data/local/tmp/chessbender-launch.json` (the Regicide client's
 canonical path) so fixture selection cannot silently disappear.
 
-Run `android-doctor` before a loop to check APK paths and the configured AVD or
-serial, resolve the `adb` path, and print the configured package and activity
-values:
+Run `android-doctor` before a loop to check APK paths and the configured AVD
+(for device targets, it checks only that `adb_serial` is set—it does not verify
+that the device is connected), resolve the `adb` path, and print the configured
+package and activity values:
 
 ```bash
 fragpipe android-doctor --config examples/chessbender.toml
@@ -174,6 +176,12 @@ name = "nomad-aosp35-0"
 kind = "emulator"
 adb_serial = "emulator-5554"
 systemd_unit = "canix-android-aosp35-0.service"
+
+[[android_worker.slots]]
+name = "nomad-aosp35-1"
+kind = "emulator"
+adb_serial = "emulator-5556"
+systemd_unit = "canix-android-aosp35-1.service"
 ```
 
 Pass one slot to existing runners, or lease several for a local command. All
@@ -191,9 +199,9 @@ fragpipe android-with --slot nomad-aosp35-0 --slot nomad-aosp35-1 -- ./test.sh
 ## MCP and Codex Plugin
 
 Fragpipe ships a `fragpipe-mcp` binary and Codex plugin metadata. The MCP
-server exposes the same fix-loop surface for direct LAN, native WebRTC, Android
-WebRTC, Android UI, Android doctor, and cross-platform matrix runs. Run it
-with:
+server exposes individual runners via separate `job_start` calls (direct LAN,
+native WebRTC, Android WebRTC, Android UI, and Android doctor) rather than a
+single combined matrix tool. Run it with:
 
 ```bash
 nix run git+ssh://git@github.com/caniko/fragpipe.git#fragpipe-mcp
