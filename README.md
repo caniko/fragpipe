@@ -41,8 +41,9 @@ fragpipe direct-1v1 --config fragpipe.toml --remote nomad --headless --max-runs 
 
 The game config owns host/join arguments and the direct-link address. This
 runner supports LAN transport; Steam stays a separate cluster workflow.
-Per-peer PID files let cleanup stop failed remote runs without killing
-unrelated games.
+On unrestricted peers, cleanup stops remote runs via per-peer PID files and also
+matches the configured binary path and process name, so it can stop other
+matching processes on that peer.
 
 Each non-dry run makes a best-effort attempt to preserve the local listener
 log, remote log tail, and JSON result report under
@@ -61,8 +62,10 @@ fragpipe direct-tournament --config fragpipe.toml --remote nomad --max-runs 1
 
 Remote players use per-player-index PID and log files (not per-run IDs); startup
 and cleanup stop processes via those player PID files, so do not run concurrent
-tournaments sharing the same remote directory. Per-player logs and the JSON
-report are saved on a best-effort basis under `[tournament].artifact_dir`.
+tournaments sharing the same remote directory. Per-player logs are saved under
+`[tournament].artifact_dir` (failure to capture or validate per-player logs can
+fail an otherwise successful run), while the JSON report is saved on a
+best-effort basis.
 
 ## Ship
 
@@ -137,8 +140,8 @@ fragpipe android-ui --config examples/chessbender.toml --visual-fixtures 'battle
 ```
 
 The starter example config lists `["main_menu", "settings"]` in
-`[android].visual_fixtures`, so add `battle_hud` (or use `'main_*'`) before
-running a `'battle_*'` glob. Example fixture names you can configure:
+`[android].visual_fixtures`, so add `battle_hud` before running `'battle_*'` (or
+replace `'battle_*'` with `'main_*'`). Example fixture names you can configure:
 `main_menu`, `settings`, `game_browser`, `quick_match`, `host_lobby`,
 `awaiting_room`, `chat`, `battle_hud`, `tactics_draft`, `board_formation`,
 `game_over`, and `android_steam_unavailable`. Naming a fixture does not count
@@ -200,8 +203,8 @@ fragpipe android-with --slot nomad-aosp35-0 --slot nomad-aosp35-1 -- ./test.sh
 
 Fragpipe ships a `fragpipe-mcp` binary and Codex plugin metadata. The MCP
 server exposes individual runners via separate `job_start` calls (direct LAN,
-native WebRTC, Android WebRTC, Android UI, and Android doctor) rather than a
-single combined matrix tool. Run it with:
+native WebRTC, Android WebRTC, and Android UI) alongside the dedicated
+`android_doctor` tool, rather than a single combined matrix tool. Run it with:
 
 ```bash
 nix run git+ssh://git@github.com/caniko/fragpipe.git#fragpipe-mcp
