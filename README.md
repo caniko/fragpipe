@@ -135,19 +135,22 @@ fragpipe android-ui --config examples/chessbender.toml --visual-fixtures all
 fragpipe android-ui --config examples/chessbender.toml --visual-fixtures 'battle_*'
 ```
 
-Example fixture names: `main_menu`, `settings`, `game_browser`,
-`quick_match`, `host_lobby`, `awaiting_room`, `chat`, `battle_hud`,
-`tactics_draft`, `board_formation`, `game_over`, and
-`android_steam_unavailable`. Naming a fixture does not count as coverage; both
-app acknowledgement and the downstream visual rubric evidence manifest are
-required.
+The starter example config lists `["main_menu", "settings"]` in
+`[android].visual_fixtures`, so add `battle_hud` (or use `'main_*'`) before
+running a `'battle_*'` glob. Example fixture names you can configure:
+`main_menu`, `settings`, `game_browser`, `quick_match`, `host_lobby`,
+`awaiting_room`, `chat`, `battle_hud`, `tactics_draft`, `board_formation`,
+`game_over`, and `android_steam_unavailable`. Naming a fixture does not count
+as coverage; both app acknowledgement and the downstream visual rubric evidence
+manifest are required.
 
 When `launch_config_path` is customized, fragpipe also mirrors the fixture
 request to `/data/local/tmp/chessbender-launch.json` (the Regicide client's
 canonical path) so fixture selection cannot silently disappear.
 
-Run `android-doctor` before a loop to validate SDK, adb, APK, and target setup
-and print the configured package and activity values:
+Run `android-doctor` before a loop to check APK paths and the configured AVD or
+serial, resolve the `adb` path, and print the configured package and activity
+values:
 
 ```bash
 fragpipe android-doctor --config examples/chessbender.toml
@@ -177,8 +180,8 @@ Pass one slot to existing runners, or lease several for a local command. All
 slots in a lease must belong to one worker and share one SSH tunnel;
 `FRAGPIPE_ANDROID_SERIAL_0`, `_1`, and so on follow command-line order. The
 tunnel's local port is `local_port` plus the first requested slot's zero-based
-position in the worker config, so leases starting at different slots can run
-concurrently.
+position in the worker config, so non-overlapping leases starting at different
+slots can run concurrently.
 
 ```bash
 fragpipe android-doctor --config examples/chessbender.toml --slot nomad-aosp35-0
