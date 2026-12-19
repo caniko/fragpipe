@@ -35,8 +35,8 @@ tokio = { version = "1", features = ["rt", "macros", "io-std"], optional = true 
 toml = "0.8"
 toml1 = { package = "toml", version = "1.1", optional = true }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"], optional = true }
-mcp-layer = { git = "https://github.com/caniko/steampipe", rev = "bd25d71fa6d7cbba57f43d117c27e42025dfda89", optional = true }
-steampipe = { git = "https://github.com/caniko/steampipe", rev = "bd25d71fa6d7cbba57f43d117c27e42025dfda89", optional = true }
+mcp-layer = { git = "https://github.com/caniko/steampipe", rev = "f574bedc0740ad2fe4b1465d816362ff5664a9ac", optional = true }
+steampipe = { git = "https://github.com/caniko/steampipe", rev = "f574bedc0740ad2fe4b1465d816362ff5664a9ac", optional = true }
 
 [dev-dependencies]
 tempfile = "3"
