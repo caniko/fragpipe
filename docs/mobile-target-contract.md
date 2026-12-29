@@ -8,7 +8,7 @@ booting or using it.
 ## Request
 
 ```text
-mobile-target --inventory PATH|- --platform android|ios --json
+mobile-target --inventory PATH|- [--platform android|ios] --json
   [--config PATH] [--target auto|physical|emulator|worker|simulator]
   [--transport auto|usb|wifi|emulator|worker|x86sim]
   [--serial SERIAL] [--prefer-serial SERIAL]... [--clear-prefer-serials]
@@ -21,8 +21,11 @@ newline to stdout, including on failure. Diagnostics go to stderr. Do not
 print credentials or dump the inventory. No positional arguments, implicit
 host lookup or prompts. Only `--prefer-serial` repeats; order matters.
 
-`--config` reads a strict TOML file. Without it, use `./mobile.toml` if
-present. An explicitly requested file must exist. Example:
+The CLI defaults to Android. `--config` selects a strict TOML file that must
+exist. Without it, Fragpipe looks for `$XDG_CONFIG_HOME/fragpipe/mobile.toml`.
+If `XDG_CONFIG_HOME` is unset or relative, it uses `~/.config/fragpipe/mobile.toml`
+instead. If the default file is missing, Fragpipe uses built-in defaults.
+To load `./mobile.toml`, pass `--config ./mobile.toml`. Example:
 
 ```toml
 schema = 1
@@ -54,8 +57,11 @@ case sensitively. The command-line spellings map to the camelCase keys above;
 one or more `--prefer-serial` values replace the whole list. Android
 `--clear-prefer-serials` sets `preferSerials: []` and cannot be combined
 with `--prefer-serial`. Omitting both inherits the configured list. Precedence
-per key: explicit flags, selected platform table, defaults (`auto`, `auto`,
-`[]`, 120 seconds, other filters absent). Validate the merged request again.
+per key: explicit flags, selected platform table, defaults. Android defaults
+to target `auto`, USB first with AVD fallback for unpinned requests, `[]` for
+preferred serials and 120 seconds. Explicit `usb` never falls back to an AVD.
+iOS defaults to `simulator`, `x86sim` and 180 seconds. Other filters are
+absent. Validate the merged request again.
 
 For `device_open`, `selection.policy` is `fragpipe`; the remaining selection
 keys are the same explicit overrides. `hostId` routes to one host; `platform`
@@ -158,6 +164,8 @@ the same hardware must use the same lease authority.
    return the first applicable reason across matches: `device_locked`,
    `device_busy`, `unauthorized` (state or permission), `offline`, then
    `unavailable`. A blocked explicit serial never falls back to another.
+   If no physical phone qualifies, an otherwise eligible locked phone blocks
+   virtual fallback. Return `device_locked` even when several such phones tie.
 4. Rank eligible rows by first preferred serial (unlisted last), then `use`
    before `boot`, then physical before AVD before worker. For tied routes of
    one phone prefer USB over Wi-Fi. Equal best rank across resources is
@@ -190,8 +198,10 @@ as `selectionMeta` on policy opens. Failure has only `schema`, `action` and
 
 `mobile-lease hold --resource-id ID --json` takes one canonical key, attempts
 exclusive acquisition without waiting, then writes and flushes exactly one
-JSON line. Only `{"schema":1,"status":"held","resourceId":"android:hw:HW42"}`
-with the requested key and a live holder grants access. On contention emit
+JSON line. A successful reply includes the holder's process ID, for example
+`{"schema":1,"status":"acquired","resourceId":"android:hw:HW42","pid":1234}`.
+Only `acquired` with the requested key and a live holder grants access.
+On contention emit
 `{"schema":1,"status":"error","code":"device_busy"}` and exit 4 immediately.
 Invalid input exits 2 (`invalid_request`), an unavailable authority exits 3
 (`unavailable`), and internal errors exit 1 (`internal`), same error shape.
@@ -201,7 +211,7 @@ The caller keeps the holder's stdin pipe open for the entire session, through
 cleanup. Send no bytes. EOF releases the lease and exits 0. Termination or
 holder death releases ownership; loss of authority must stop work and end
 the session, never imply renewal. Unexpected EOF on stdout, a malformed
-reply or premature process exit is failure, even after `held`. There is no
+reply or premature process exit is failure, even after `acquired`. There is no
 second success line. Keep diagnostics on stderr. A disconnect ends the bound
 session; retry requires a new open and lease.
 

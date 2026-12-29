@@ -146,6 +146,21 @@ fn resolved_transport_distinguishes_wireless_from_usb_only() {
 }
 
 #[test]
+fn locked_phones_block_fallback_without_creating_a_selection_tie() {
+    let auto = android(json!({}));
+    for ids in [&["usb42", "usb43"][..], &["usb42", "usb43", "emu35"]] {
+        let mut inventory = snapshot(ids);
+        inventory.devices[0].locked = true;
+        inventory.devices[1].locked = true;
+        failure(&auto, &inventory, "device_locked", 4);
+        inventory.devices.reverse();
+        failure(&auto, &inventory, "device_locked", 4);
+        inventory.devices.last_mut().unwrap().locked = false;
+        success(&auto, &inventory, "use", "usb42");
+    }
+}
+
+#[test]
 fn locked_phone_never_falls_through_to_an_avd() {
     let mut inventory = snapshot(&["usb44", "emu35"]);
     failure(&android(json!({})), &inventory, "device_locked", 4);

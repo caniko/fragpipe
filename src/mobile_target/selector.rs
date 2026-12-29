@@ -187,15 +187,12 @@ fn choose<'a>(
         best = Some((rank, device));
         tie = None;
     }
-    if let Some(error) = tie {
-        return Err(error);
-    }
     if let Some((_, device)) = best {
-        return if device.locked {
-            Err(SelectionError::DeviceLocked)
-        } else {
-            Ok(device)
-        };
+        // Locked phones only block fallback; none is a selectable candidate.
+        if device.locked {
+            return Err(SelectionError::DeviceLocked);
+        }
+        return tie.map_or(Ok(device), Err);
     }
     if let Some((_, error)) = failure {
         return Err(error);
