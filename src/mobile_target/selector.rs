@@ -132,7 +132,11 @@ fn choose<'a>(
     let mut best: Option<(_, &DeviceRecord)> = None;
     let mut tie = None;
     let mut failure = None;
-    for device in inventory.devices.iter().filter(|d| matches_request(config, d)) {
+    for device in inventory
+        .devices
+        .iter()
+        .filter(|d| matches_request(config, d))
+    {
         // A locked phone cannot displace an eligible phone, but must prevent
         // virtual fallback. Ignore routes independently blocked for other reasons.
         let locked_phone = device.provider == Provider::Adb
@@ -141,9 +145,7 @@ fn choose<'a>(
             && !device.busy
             && device.state == DeviceState::Running
             && device.blockers.iter().all(|b| b == "device_locked");
-        if !locked_phone
-            && let Some((priority, error)) = rejection(device)
-        {
+        if !locked_phone && let Some((priority, error)) = rejection(device) {
             if failure.is_none_or(|(previous, _)| priority < previous) {
                 failure = Some((priority, error));
             }

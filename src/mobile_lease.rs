@@ -79,7 +79,10 @@ fn valid_component(component: &str) -> bool {
 fn valid_host(host: &str) -> bool {
     host != "local"
         && host.len() <= 128
-        && host.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
+        && host
+            .as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_alphanumeric)
         && host
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
@@ -173,8 +176,12 @@ fn lock_table_device(file: &File) -> io::Result<String> {
                 .and_then(|dev| str::from_utf8(dev).ok())
                 .and_then(|dev| dev.split_once(':'))
                 .ok_or(io::ErrorKind::InvalidData)?;
-            let major = major.parse::<u32>().map_err(|_| io::ErrorKind::InvalidData)?;
-            let minor = minor.parse::<u32>().map_err(|_| io::ErrorKind::InvalidData)?;
+            let major = major
+                .parse::<u32>()
+                .map_err(|_| io::ErrorKind::InvalidData)?;
+            let minor = minor
+                .parse::<u32>()
+                .map_err(|_| io::ErrorKind::InvalidData)?;
             return Ok(format!("{major:02x}:{minor:02x}"));
         }
         row.clear();
@@ -271,9 +278,7 @@ fn acquire(dir: &Path, id: &str) -> Result<File, Failure> {
     // A second directory writer could replace a locked anchor. The authority
     // supplies a trusted parent; reject symlinks and unsafe existing leaf dirs.
     let directory = fs::symlink_metadata(dir).map_err(|_| Failure::Unavailable)?;
-    if !directory.is_dir()
-        || directory.uid() != geteuid().as_raw()
-        || directory.mode() & 0o022 != 0
+    if !directory.is_dir() || directory.uid() != geteuid().as_raw() || directory.mode() & 0o022 != 0
     {
         return Err(Failure::Unavailable);
     }

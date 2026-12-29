@@ -85,7 +85,10 @@ fn main() {
     let mut matches = Mobile::augment_subcommands(fragpipe::Cli::command())
         .try_get_matches()
         .unwrap_or_else(|error| parse_error(error));
-    if matches.subcommand_name().is_some_and(Mobile::has_subcommand) {
+    if matches
+        .subcommand_name()
+        .is_some_and(Mobile::has_subcommand)
+    {
         let command =
             Mobile::from_arg_matches_mut(&mut matches).unwrap_or_else(|error| parse_error(error));
         exit(run_mobile(command));

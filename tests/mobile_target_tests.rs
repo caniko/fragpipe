@@ -177,7 +177,9 @@ fn reuse_a_running_avd_or_boot_a_stopped_avd() {
     other["id"] = json!("second");
     other["avd"] = json!("Second");
     other["resourceId"] = json!("avd:lab1:Second");
-    inventory.devices.push(serde_json::from_value(other).unwrap());
+    inventory
+        .devices
+        .push(serde_json::from_value(other).unwrap());
     failure(&auto, &inventory, "ambiguous_target", 4);
     running_avd(&mut inventory);
     success(&auto, &inventory, "use", "emu35");
