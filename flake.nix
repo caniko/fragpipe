@@ -92,7 +92,12 @@
       toolchain = harbor-rs.lib.mkToolchain {inherit pkgs; toolchainProfile = "nightly";};
       inherit (toolchain) craneLib;
 
-      src = craneLib.cleanCargoSource ./.;
+      src = pkgs.lib.cleanSourceWith {
+        src = ./.;
+        filter = path: type:
+          craneLib.filterCargoSources path type
+          || path == toString ./tests/fixtures/mobile_target_v1.json;
+      };
 
       commonArgs = {
         inherit src;

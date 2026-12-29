@@ -1,0 +1,222 @@
+{
+  "schema": 1,
+  "inventory": {
+    "schema": 1,
+    "hostId": "lab1",
+    "revision": 17,
+    "complete": true,
+    "devices": [
+      {
+        "id": "wifi42", "resourceId": "android:hw:HW42",
+        "platform": "android", "kind": "physical", "provider": "adb",
+        "name": "Test phone", "model": "Pixel 8", "abi": "arm64-v8a",
+        "state": "running", "transport": "wifi", "authorized": true,
+        "locked": false, "busy": false, "blockers": [],
+        "hardwareId": "HW42", "serial": "192.0.2.42:5555"
+      },
+      {
+        "id": "usb42", "resourceId": "android:hw:HW42",
+        "platform": "android", "kind": "physical", "provider": "adb",
+        "name": "Test phone", "model": "Pixel 8", "abi": "arm64-v8a",
+        "state": "running", "transport": "usb", "authorized": true,
+        "locked": false, "busy": false, "blockers": [],
+        "hardwareId": "HW42", "serial": "USB42"
+      },
+      {
+        "id": "usb43", "resourceId": "android:hw:HW43",
+        "platform": "android", "kind": "physical", "provider": "adb",
+        "name": "Second phone", "model": "Pixel 9", "abi": "arm64-v8a",
+        "state": "running", "transport": "usb", "authorized": true,
+        "locked": false, "busy": false, "blockers": [],
+        "hardwareId": "HW43", "serial": "USB43"
+      },
+      {
+        "id": "usb44", "resourceId": "android:hw:HW44",
+        "platform": "android", "kind": "physical", "provider": "adb",
+        "name": "Locked phone", "model": "Pixel 8", "abi": "arm64-v8a",
+        "state": "running", "transport": "usb", "authorized": true,
+        "locked": true, "busy": false, "blockers": ["device_locked"],
+        "hardwareId": "HW44", "serial": "USB44"
+      },
+      {
+        "id": "usb45", "resourceId": "android:hw:HW45",
+        "platform": "android", "kind": "physical", "provider": "adb",
+        "name": "Leased phone", "model": "Pixel 8", "abi": "arm64-v8a",
+        "state": "running", "transport": "usb", "authorized": true,
+        "locked": false, "busy": true, "blockers": ["device_busy"],
+        "hardwareId": "HW45", "serial": "USB45"
+      },
+      {
+        "id": "usb46", "resourceId": "android:hw:HW46",
+        "platform": "android", "kind": "physical", "provider": "adb",
+        "name": "Unpaired phone", "model": "Pixel 8", "abi": "arm64-v8a",
+        "state": "unauthorized", "transport": "usb", "authorized": false,
+        "locked": false, "busy": false, "blockers": ["unauthorized"],
+        "hardwareId": "HW46", "serial": "USB46"
+      },
+      {
+        "id": "usb47", "resourceId": "android:hw:HW47",
+        "platform": "android", "kind": "physical", "provider": "adb",
+        "name": "Offline phone", "model": "Pixel 8", "abi": "arm64-v8a",
+        "state": "offline", "transport": "usb", "authorized": true,
+        "locked": false, "busy": false, "blockers": ["offline"],
+        "hardwareId": "HW47", "serial": "USB47"
+      },
+      {
+        "id": "emu35", "resourceId": "avd:lab1:Pixel_35",
+        "platform": "android", "kind": "emulator", "provider": "avd",
+        "name": "API 35", "model": "Pixel 8", "abi": "x86_64",
+        "state": "stopped", "transport": "emulator", "authorized": true,
+        "locked": false, "busy": false, "blockers": [],
+        "avd": "Pixel_35", "serial": null
+      },
+      {
+        "id": "worker1", "resourceId": "worker:lab1:pool%3A1",
+        "platform": "android", "kind": "emulator", "provider": "worker",
+        "name": "CI phone", "model": "Pixel 7", "abi": "x86_64",
+        "state": "running", "transport": "worker", "authorized": true,
+        "locked": false, "busy": false, "blockers": [],
+        "slot": "pool:1", "serial": "emulator-5554"
+      },
+      {
+        "id": "sim15", "resourceId": "x86sim:lab1:01234567-89ab-cdef-0123-456789abcdef",
+        "platform": "ios", "kind": "simulator", "provider": "x86sim",
+        "name": "iOS smoke", "model": "iPhone 15", "abi": "x86_64",
+        "state": "stopped", "transport": "x86sim", "authorized": true,
+        "locked": false, "busy": false, "blockers": [],
+        "udid": "01234567-89ab-cdef-0123-456789abcdef", "runtime": "22A3354"
+      },
+      {
+        "id": "sim14", "resourceId": "x86sim:lab1:11234567-89ab-cdef-0123-456789abcdef",
+        "platform": "ios", "kind": "simulator", "provider": "x86sim",
+        "name": "Missing runtime", "model": "iPhone 14", "abi": "x86_64",
+        "state": "unavailable", "transport": "x86sim", "authorized": true,
+        "locked": false, "busy": false, "blockers": ["runtime"],
+        "udid": "11234567-89ab-cdef-0123-456789abcdef", "runtime": "21A329"
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "one phone on two routes prefers USB regardless of input order",
+      "platform": "android", "selection": {"policy":"fragpipe","model":"Pixel 8"},
+      "exit": 0,
+      "expected": {"schema":1,"action":"use","hostId":"lab1","revision":17,"deviceId":"usb42","resourceId":"android:hw:HW42","bootTimeoutSeconds":120}
+    },
+    {
+      "name": "Wi-Fi pins the other route but holds the same lease",
+      "platform": "android", "selection": {"policy":"fragpipe","transport":"wifi","serial":"192.0.2.42:5555"},
+      "exit": 0,
+      "expected": {"schema":1,"action":"use","hostId":"lab1","revision":17,"deviceId":"wifi42","resourceId":"android:hw:HW42","bootTimeoutSeconds":120}
+    },
+    {
+      "name": "first eligible preference wins",
+      "platform": "android", "selection": {"policy":"fragpipe","preferSerials":["USB44","USB43","USB42"]},
+      "exit": 0,
+      "expected": {"schema":1,"action":"use","hostId":"lab1","revision":17,"deviceId":"usb43","resourceId":"android:hw:HW43","bootTimeoutSeconds":120}
+    },
+    {
+      "name": "absent preference override inherits the configured serial",
+      "config": {"schema":1,"android":{"preferSerials":["USB43"]}},
+      "platform": "android", "selection": {"policy":"fragpipe","target":"physical"},
+      "exit": 0,
+      "expected": {"schema":1,"action":"use","hostId":"lab1","revision":17,"deviceId":"usb43","resourceId":"android:hw:HW43","bootTimeoutSeconds":120}
+    },
+    {
+      "name": "explicit empty preferences clear the configured serial",
+      "config": {"schema":1,"android":{"preferSerials":["USB43"]}},
+      "platform": "android", "selection": {"policy":"fragpipe","target":"physical","preferSerials":[]},
+      "exit": 4, "expected": {"schema":1,"action":"error","code":"ambiguous_target"}
+    },
+    {
+      "name": "boot an exact AVD",
+      "platform": "android", "selection": {"policy":"fragpipe","avd":"Pixel_35","bootTimeoutSeconds":180},
+      "exit": 0,
+      "expected": {"schema":1,"action":"boot","hostId":"lab1","revision":17,"deviceId":"emu35","resourceId":"avd:lab1:Pixel_35","bootTimeoutSeconds":180}
+    },
+    {
+      "name": "worker slot escapes its colon",
+      "platform": "android", "selection": {"policy":"fragpipe","target":"worker"},
+      "exit": 0,
+      "expected": {"schema":1,"action":"use","hostId":"lab1","revision":17,"deviceId":"worker1","resourceId":"worker:lab1:pool%3A1","bootTimeoutSeconds":120}
+    },
+    {
+      "name": "boot an exact x86sim UDID",
+      "platform": "ios", "selection": {"policy":"fragpipe","simulator":"01234567-89ab-cdef-0123-456789abcdef"},
+      "exit": 0,
+      "expected": {"schema":1,"action":"boot","hostId":"lab1","revision":17,"deviceId":"sim15","resourceId":"x86sim:lab1:01234567-89ab-cdef-0123-456789abcdef","bootTimeoutSeconds":120}
+    },
+    {
+      "name": "two physical resources tie",
+      "platform": "android", "selection": {"policy":"fragpipe","target":"physical"},
+      "exit": 4, "expected": {"schema":1,"action":"error","code":"ambiguous_target"}
+    },
+    {
+      "name": "one serial cannot identify two phones",
+      "inventoryOverride": {
+        "revision": 19,
+        "devices": [
+          {
+            "id": "usb42", "resourceId": "android:hw:HW42",
+            "platform": "android", "kind": "physical", "provider": "adb",
+            "name": "First phone", "model": "Pixel 8", "abi": "arm64-v8a",
+            "state": "running", "transport": "usb", "authorized": true,
+            "locked": false, "busy": false, "blockers": [],
+            "hardwareId": "HW42", "serial": "USB42"
+          },
+          {
+            "id": "usb43", "resourceId": "android:hw:HW43",
+            "platform": "android", "kind": "physical", "provider": "adb",
+            "name": "Second phone", "model": "Pixel 9", "abi": "arm64-v8a",
+            "state": "running", "transport": "usb", "authorized": true,
+            "locked": false, "busy": false, "blockers": [],
+            "hardwareId": "HW43", "serial": "USB42"
+          }
+        ]
+      },
+      "platform": "android", "selection": {"policy":"fragpipe","serial":"USB42"},
+      "exit": 4, "expected": {"schema":1,"action":"error","code":"identity_conflict"}
+    },
+    {
+      "name": "missing explicit device never falls back",
+      "platform": "android", "selection": {"policy":"fragpipe","serial":"missing"},
+      "exit": 4, "expected": {"schema":1,"action":"error","code":"target_not_found"}
+    },
+    {
+      "name": "locked explicit phone",
+      "platform": "android", "selection": {"policy":"fragpipe","serial":"USB44"},
+      "exit": 4, "expected": {"schema":1,"action":"error","code":"device_locked"}
+    },
+    {
+      "name": "busy explicit phone",
+      "platform": "android", "selection": {"policy":"fragpipe","serial":"USB45"},
+      "exit": 4, "expected": {"schema":1,"action":"error","code":"device_busy"}
+    },
+    {
+      "name": "incomplete even with known serial",
+      "inventoryOverride": {"revision":18,"complete":false},
+      "platform": "android", "selection": {"policy":"fragpipe","serial":"USB42"},
+      "exit": 4, "expected": {"schema":1,"action":"error","code":"inventory_incomplete"}
+    },
+    {
+      "name": "authorization required",
+      "platform": "android", "selection": {"policy":"fragpipe","serial":"USB46"},
+      "exit": 3, "expected": {"schema":1,"action":"error","code":"unauthorized"}
+    },
+    {
+      "name": "offline route",
+      "platform": "android", "selection": {"policy":"fragpipe","serial":"USB47"},
+      "exit": 3, "expected": {"schema":1,"action":"error","code":"offline"}
+    },
+    {
+      "name": "unavailable runtime",
+      "platform": "ios", "selection": {"policy":"fragpipe","model":"iPhone 14"},
+      "exit": 3, "expected": {"schema":1,"action":"error","code":"unavailable"}
+    },
+    {
+      "name": "AVD and serial are exclusive",
+      "platform": "android", "selection": {"policy":"fragpipe","avd":"Pixel_35","serial":"USB42"},
+      "exit": 2, "expected": {"schema":1,"action":"error","code":"invalid_request"}
+    }
+  ]
+}
