@@ -94,6 +94,26 @@ fn single_usb_phone_beats_running_avd() {
 }
 
 #[test]
+fn serial_preference_precedes_provider_but_not_lock_blocking() {
+    let preferred = android(json!({
+        "transport": "auto",
+        "preferSerials": ["emulator-5556", "USB42"]
+    }));
+    let unranked = android(json!({"transport":"auto", "preferSerials":[]}));
+    let mut inventory = snapshot(&["usb42", "emu35"]);
+    running_avd(&mut inventory);
+    for _ in 0..2 {
+        success(&preferred, &inventory, "use", "emu35");
+        success(&unranked, &inventory, "use", "usb42");
+        inventory.devices.reverse();
+    }
+    inventory.devices[0].locked = true;
+    failure(&preferred, &inventory, "device_locked", 4);
+    inventory.devices.reverse();
+    failure(&preferred, &inventory, "device_locked", 4);
+}
+
+#[test]
 fn unauthorized_offline_and_unsupported_routes_do_not_block_auto() {
     let mut inventory = snapshot(&["usb42", "usb46", "usb47", "emu35"]);
     inventory.devices[0].blockers.push("unsupported".into());

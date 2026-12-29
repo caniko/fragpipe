@@ -132,31 +132,32 @@ fn choose<'a>(
     let mut best: Option<(_, &DeviceRecord)> = None;
     let mut tie = None;
     let mut failure = None;
+    let mut has_locked_phone = false;
+    let mut has_eligible_phone = false;
     for device in inventory
         .devices
         .iter()
         .filter(|d| matches_request(config, d))
     {
-        // A locked phone cannot displace an eligible phone, but must prevent
-        // virtual fallback. Ignore routes independently blocked for other reasons.
-        let locked_phone = device.provider == Provider::Adb
-            && device.locked
-            && device.authorized
-            && !device.busy
-            && device.state == DeviceState::Running
-            && device.blockers.iter().all(|b| b == "device_locked");
-        if !locked_phone && let Some((priority, error)) = rejection(device) {
+        if let Some((priority, error)) = rejection(device) {
+            // Only a phone blocked solely by its lock prevents virtual fallback.
+            has_locked_phone |= device.provider == Provider::Adb
+                && device.locked
+                && device.authorized
+                && !device.busy
+                && device.state == DeviceState::Running
+                && device.blockers.iter().all(|b| b == "device_locked");
             if failure.is_none_or(|(previous, _)| priority < previous) {
                 failure = Some((priority, error));
             }
             continue;
         }
+        has_eligible_phone |= device.provider == Provider::Adb;
         let preference = device.serial().and_then(|s| preferences.get(s)).copied();
         let rank = (
-            device.provider != Provider::Adb,
-            locked_phone,
             preference.unwrap_or(usize::MAX),
             device.state == DeviceState::Stopped,
+            device.provider != Provider::Adb,
             device.provider == Provider::Worker,
             device.state == DeviceState::Stopped
                 && device.avd.as_deref() != Some(config.avd_name()),
@@ -187,11 +188,10 @@ fn choose<'a>(
         best = Some((rank, device));
         tie = None;
     }
+    if has_locked_phone && !has_eligible_phone {
+        return Err(SelectionError::DeviceLocked);
+    }
     if let Some((_, device)) = best {
-        // Locked phones only block fallback; none is a selectable candidate.
-        if device.locked {
-            return Err(SelectionError::DeviceLocked);
-        }
         return tie.map_or(Ok(device), Err);
     }
     if let Some((_, error)) = failure {
