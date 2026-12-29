@@ -5,6 +5,8 @@ pub mod direct;
 pub mod logwatch;
 #[cfg(feature = "mcp")]
 pub mod mcp;
+pub mod mobile_lease;
+pub mod mobile_target;
 pub mod process;
 pub mod runner;
 pub mod session;
