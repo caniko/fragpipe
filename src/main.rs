@@ -1,4 +1,4 @@
-use std::io;
+use std::io::{self, Write};
 use std::path::PathBuf;
 use std::process::exit;
 
@@ -32,10 +32,10 @@ enum Mobile {
 
 fn target_reply(result: SelectionResultV1) -> i32 {
     if let SelectionResultV1::Error { code, .. } = &result {
-        eprintln!("mobile-target: {code:?}");
+        let _ = writeln!(io::stderr(), "mobile-target: {code:?}");
     }
     if let Err(error) = result.write_json_line(io::stdout().lock()) {
-        eprintln!("mobile-target: {error}");
+        let _ = writeln!(io::stderr(), "mobile-target: {error}");
         return 1;
     }
     result.exit_code() as i32
@@ -68,11 +68,11 @@ fn parse_error(error: clap::Error) -> ! {
     if error.use_stderr() || args.any(|arg| arg == "--json") {
         match command.as_deref().and_then(|s| s.to_str()) {
             Some("mobile-target") => {
-                eprint!("{error}");
+                let _ = write!(io::stderr(), "{error}");
                 exit(target_reply(SelectionError::InvalidRequest.into()));
             }
             Some("mobile-lease") => {
-                eprint!("{error}");
+                let _ = write!(io::stderr(), "{error}");
                 exit(mobile_lease::invalid_request());
             }
             _ => {}

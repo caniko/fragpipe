@@ -201,7 +201,6 @@ fn choose<'a>(
         || config.model.is_some()
         || config.avd.is_some()
         || config.simulator.is_some()
-        || matches!(config.target, Target::Physical | Target::Emulator)
     {
         Err(SelectionError::TargetNotFound)
     } else {
