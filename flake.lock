@@ -718,18 +718,18 @@
         "uv2nix": "uv2nix"
       },
       "locked": {
-        "lastModified": 1798591635,
+        "lastModified": 1798597355,
         "narHash": "sha256-plFhMrtUyM3mzJzUBVcG0FvjTtqQOnPcZYFP4BuVcB8=",
         "ref": "feat/harbor-monorepo-components",
-        "rev": "73a1bfcd69c6de43d489dedb43a4adf985e34672",
-        "revCount": 1113,
+        "rev": "55cb6193437399261944f10afdc0f6f28284b003",
+        "revCount": 1114,
         "submodules": true,
         "type": "git",
         "url": "https://github.com/caniko/harbor.git"
       },
       "original": {
         "ref": "feat/harbor-monorepo-components",
-        "rev": "73a1bfcd69c6de43d489dedb43a4adf985e34672",
+        "rev": "55cb6193437399261944f10afdc0f6f28284b003",
         "submodules": true,
         "type": "git",
         "url": "https://github.com/caniko/harbor.git"
