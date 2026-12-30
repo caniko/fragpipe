@@ -157,7 +157,7 @@ fn usb_only_breaks_ties_for_the_same_hardware() {
 fn resolved_transport_distinguishes_wireless_from_usb_only() {
     let mut inventory = snapshot(&["wifi42", "emu35"]);
     let usb_only = android(json!({"transport":"usb", "target":"physical"}));
-    failure(&usb_only, &inventory, "target_not_found", 4);
+    failure(&usb_only, &inventory, "unavailable", 3);
     let serial = android(json!({"transport":"auto", "serial":"192.0.2.42:5555"}));
     success(&serial, &inventory, "use", "wifi42");
     inventory.devices[0].locked = true;
@@ -227,11 +227,22 @@ fn explicit_misses_never_substitute_another_target() {
     for (flags, ids) in [
         (json!({"serial":"absent"}), &["usb42", "emu35"][..]),
         (json!({"model":"pixel 8"}), &["usb42", "emu35"]),
-        (json!({"target":"physical"}), &["emu35"]),
-        (json!({"target":"emulator"}), &["usb42", "worker1"]),
         (json!({"avd":"missing"}), &["usb42", "emu35"]),
     ] {
         failure(&android(flags), &snapshot(ids), "target_not_found", 4);
+    }
+}
+
+#[test]
+fn missing_device_class_is_unavailable_without_an_identity_filter() {
+    let empty = snapshot(&[]);
+    for (target, ids) in [
+        ("physical", &["emu35"][..]),
+        ("emulator", &["usb42", "worker1"]),
+    ] {
+        let request = android(json!({"target":target}));
+        failure(&request, &empty, "unavailable", 3);
+        failure(&request, &snapshot(ids), "unavailable", 3);
     }
 }
 
@@ -360,4 +371,20 @@ fn cli_separates_json_from_diagnostics() {
     let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(reply["action"], "use");
     assert_eq!(reply["deviceId"], "usb42");
+}
+
+#[test]
+fn broken_stderr_does_not_prevent_json_argument_errors() {
+    for command in ["mobile-target", "mobile-lease"] {
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_fragpipe"))
+            .args([command, "--json"])
+            .stderr(writer)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(reply["code"], "invalid_request");
+    }
 }

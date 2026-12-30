@@ -317,7 +317,7 @@ fn fail(error: Failure) -> i32 {
         Failure::Unavailable => (3, "unavailable"),
         Failure::Busy => (4, "device_busy"),
     };
-    eprintln!("mobile-lease: {code}");
+    let _ = writeln!(io::stderr(), "mobile-lease: {code}");
     match reply(format_args!(
         r#"{{"schema":1,"status":"error","code":"{code}"}}"#
     )) {
