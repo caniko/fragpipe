@@ -8,6 +8,7 @@ pub mod mcp;
 pub mod mobile_lease;
 pub mod mobile_target;
 pub mod process;
+pub mod rendezvous;
 pub mod runner;
 pub mod session;
 pub mod ssh;
@@ -38,6 +39,33 @@ pub struct Cli {
     command: Commands,
 }
 
+impl Cli {
+    /// A config-only plan needs neither a development shell nor runtime tools.
+    pub fn is_offline_plan(&self) -> bool {
+        matches!(&self.command, Commands::Rendezvous1v1(args) if args.dry_run)
+    }
+
+    /// True only for a Fragpipe dry run, not a flag forwarded to a child.
+    pub fn is_dry_run(&self) -> bool {
+        match &self.command {
+            Commands::Ship(args) => args.dry_run,
+            Commands::Webrtc1v1(args) => args.dry_run,
+            Commands::Direct1v1(args) => args.dry_run,
+            Commands::DirectTournament(args) => args.dry_run,
+            Commands::DirectStop(args) => args.dry_run,
+            Commands::Internet1v1(args) => args.dry_run,
+            Commands::Rendezvous1v1(args) => args.dry_run,
+            Commands::Android1v1(args) => args.dry_run,
+            Commands::AndroidUi(args) => args.dry_run,
+            Commands::AndroidWith(args) => args.dry_run,
+            Commands::SessionCheck(_)
+            | Commands::SessionExec(_)
+            | Commands::AndroidDoctor(_)
+            | Commands::SshGate(_) => false,
+        }
+    }
+}
+
 #[derive(Debug, Subcommand)]
 enum Commands {
     /// Verify the invoking test user's active, unlocked COSMIC session.
@@ -61,6 +89,9 @@ enum Commands {
     /// Run the forced-relay internet 1v1 smoke test.
     #[command(name = "internet-1v1")]
     Internet1v1(Internet1v1Args),
+    /// Run a VPN rendezvous diagnostic between two physical peers.
+    #[command(name = "rendezvous-1v1")]
+    Rendezvous1v1(rendezvous::Rendezvous1v1Args),
     /// Run a desktop-listener + Android-emulator joiner WebRTC 1v1 smoke test.
     #[command(name = "android-1v1")]
     Android1v1(Android1v1Args),
@@ -661,6 +692,7 @@ pub fn run(cli: Cli) -> Result<()> {
             dry_run: args.dry_run,
             output_format: args.output_format.into(),
         }),
+        Commands::Rendezvous1v1(args) => rendezvous::run(args),
         Commands::Android1v1(args) => run_android_1v1(AndroidRunOptions {
             config_path: args.config,
             max_runs: args.max_runs,
@@ -732,6 +764,33 @@ mod tests {
     fn parse_internet_1v1_subcommand() {
         let cli = Cli::try_parse_from(["fragpipe", "internet-1v1"]).unwrap();
         assert!(matches!(cli.command, Commands::Internet1v1(_)));
+    }
+
+    #[test]
+    fn parse_rendezvous_1v1_transports() {
+        use rendezvous::GameTransport;
+
+        for (value, expected) in [("tcp", GameTransport::Tcp), ("quic", GameTransport::Quic)] {
+            let cli = Cli::try_parse_from([
+                "fragpipe",
+                "rendezvous-1v1",
+                "--config",
+                "fragpipe.toml",
+                "--remote",
+                "peer",
+                "--dry-run",
+                "--smoke-only",
+                "--game-transport",
+                value,
+            ])
+            .unwrap();
+            let Commands::Rendezvous1v1(args) = cli.command else {
+                panic!("expected rendezvous-1v1");
+            };
+            assert_eq!(args.remote, "peer");
+            assert_eq!(args.game_transport, expected);
+            assert!(args.dry_run && args.smoke_only);
+        }
     }
 
     #[test]

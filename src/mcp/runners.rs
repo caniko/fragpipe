@@ -1,4 +1,5 @@
 use anyhow::{Context, Result, ensure};
+use clap::ValueEnum;
 use mcp_layer::{
     jobs::JobSpec,
     profiles::{Runner, RunnerRegistry},
@@ -7,6 +8,7 @@ use serde::Deserialize;
 use toml::Table;
 
 use super::FragpipeCtx;
+use crate::rendezvous::GameTransport;
 
 pub fn register(registry: &mut RunnerRegistry, ctx: &FragpipeCtx) -> Result<()> {
     for name in [
@@ -14,6 +16,7 @@ pub fn register(registry: &mut RunnerRegistry, ctx: &FragpipeCtx) -> Result<()> 
         "direct-tournament",
         "webrtc-1v1",
         "internet-1v1",
+        "rendezvous-1v1",
         "android-1v1",
         "android-ui",
         "ship",
@@ -88,6 +91,16 @@ struct Internet {
     asset_root: Option<String>,
     log_dir: Option<String>,
     pass_marker: Option<String>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Rendezvous {
+    config: Option<String>,
+    remote: String,
+    game_transport: Option<String>,
+    smoke_only: Option<bool>,
+    dry_run: Option<bool>,
+    timeout_secs: Option<u64>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -359,6 +372,40 @@ impl Runner for FragpipeRunner {
                 option(&mut spec.argv, "log-dir", p.log_dir);
                 option(&mut spec.argv, "pass-marker", p.pass_marker);
             }
+            "rendezvous-1v1" => {
+                let p: Rendezvous = params.clone().try_into()?;
+                let config = p.config.unwrap_or_else(|| "fragpipe.toml".into());
+                for (key, value) in [("config", &config), ("remote", &p.remote)] {
+                    ensure!(
+                        !value.trim().is_empty()
+                            && !value.starts_with('-')
+                            && !value.contains('\0'),
+                        "invalid {key}"
+                    );
+                }
+                crate::rendezvous::preflight::validate_deployment(
+                    &self.ctx.project_root.join(&config),
+                    &p.remote,
+                )?;
+                let transport = p.game_transport.unwrap_or_else(|| "quic".into());
+                GameTransport::from_str(&transport, false).map_err(anyhow::Error::msg)?;
+                spec.argv.extend([
+                    "--config".into(),
+                    config,
+                    "--remote".into(),
+                    p.remote,
+                    "--game-transport".into(),
+                    transport,
+                ]);
+                flag(&mut spec.argv, "smoke-only", p.smoke_only);
+                flag(&mut spec.argv, "dry-run", p.dry_run);
+                // This deadline covers the entire job, including staging.
+                spec.timeout_secs = p.timeout_secs.unwrap_or(600);
+                ensure!(
+                    (1..=14_400).contains(&spec.timeout_secs),
+                    "invalid timeout_secs"
+                );
+            }
             "android-1v1" | "android-ui" => {
                 let p: Android = params.clone().try_into()?;
                 ensure!(
@@ -442,6 +489,127 @@ impl Runner for FragpipeRunner {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn rendezvous(params: &str) -> Result<JobSpec> {
+        let dir = tempfile::tempdir()?;
+        let config = r#"
+            [game]
+            name = "game"
+            binary = "target/release/game"
+            assets_dir = "assets"
+            [[remote]]
+            name = "peer"
+            host = "tester@node.invalid"
+            remote_dir = "/home/tester/game"
+            [[remote]]
+            name = "other"
+            host = "tester@other.invalid"
+            remote_dir = "/home/tester/game"
+            [rendezvous]
+            remote = "peer"
+            local_host = "first"
+            remote_host = "second"
+            local_profile = "one"
+            remote_profile = "two"
+            probe_package = "tools"
+            probe_binary = "probe"
+            game_features = "game/cli"
+            game_env_prefix = "GAME"
+            [rendezvous.server]
+            domain = "relay.invalid"
+            port = 4001
+            peer_id = "relay"
+            unit = "relay.service"
+        "#;
+        for file in ["fragpipe.toml", "custom file.toml"] {
+            std::fs::write(dir.path().join(file), config)?;
+        }
+        let mut registry = RunnerRegistry::default();
+        let ctx = FragpipeCtx {
+            project_root: dir.path().into(),
+            fragpipe_argv: vec!["cb".into(), "gameplay".into()],
+        };
+        register(&mut registry, &ctx)?;
+        registry
+            .get("rendezvous-1v1")
+            .unwrap()
+            .build(&toml1::from_str(params).unwrap())
+    }
+
+    #[test]
+    fn rendezvous_builds_gameplay_argv() {
+        use clap::Parser;
+
+        let profile = rendezvous(
+            "config='fragpipe.toml'\nremote='peer'\ngame_transport='quic'\nsmoke_only=false\ndry_run=false",
+        )
+        .unwrap();
+        assert_eq!(
+            profile.argv,
+            [
+                "cb",
+                "gameplay",
+                "rendezvous-1v1",
+                "--config",
+                "fragpipe.toml",
+                "--remote",
+                "peer",
+                "--game-transport",
+                "quic",
+            ]
+        );
+        assert_eq!(rendezvous("remote='peer'").unwrap().argv, profile.argv);
+        let dry = rendezvous(
+            "config='custom file.toml'\nremote='peer'\ngame_transport='tcp'\nsmoke_only=true\ndry_run=true\ntimeout_secs=90",
+        )
+        .unwrap();
+        assert_eq!(
+            dry.argv,
+            [
+                "cb",
+                "gameplay",
+                "rendezvous-1v1",
+                "--config",
+                "custom file.toml",
+                "--remote",
+                "peer",
+                "--game-transport",
+                "tcp",
+                "--smoke-only",
+                "--dry-run",
+            ]
+        );
+        assert_eq!(dry.timeout_secs, 90);
+        crate::Cli::try_parse_from(&dry.argv[1..]).unwrap();
+    }
+
+    #[test]
+    fn rendezvous_rejects_invalid_params() {
+        assert!(rendezvous("").is_err());
+        assert!(rendezvous("remote=' '").is_err());
+        assert!(rendezvous("remote=1").is_err());
+        assert!(rendezvous("remote='other'\ndry_run=true").is_err());
+        assert!(rendezvous("remote='unknown'").is_err());
+        for invalid in [
+            "config=''",
+            "config='--dry-run'",
+            "game_transport='udp'",
+            "game_transport={quic={}}",
+            "smoke_only=1",
+            "dry_run='true'",
+            "timeout_secs=-1",
+            "timeout_secs=0",
+            "timeout_secs=14401",
+            "timeout_secs='90'",
+            "no_build=true",
+            "local_profile='other'",
+        ] {
+            assert!(
+                rendezvous(&format!("remote='peer'\n{invalid}")).is_err(),
+                "{invalid}"
+            );
+        }
+    }
 
     #[test]
     fn android_slot_and_its_serial_take_the_same_lock() {
