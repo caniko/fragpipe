@@ -21,6 +21,7 @@ pub struct Config {
     pub tournament: Option<TournamentConfig>,
     #[serde(default)]
     pub internet: InternetConfig,
+    pub rendezvous: Option<crate::rendezvous::RendezvousConfig>,
     #[serde(default)]
     pub android: Option<AndroidConfig>,
     #[serde(default)]
