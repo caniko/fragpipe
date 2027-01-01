@@ -136,6 +136,13 @@ pub(in crate::rendezvous) fn resolve(
             && cfg.game.assets_dir.is_some(),
         "invalid rendezvous build settings"
     );
+    if cfg.game.name == "chessbender" {
+        const PROBE: &str = "chessbender-rendezvous-probe";
+        ensure!(
+            settings.probe_package == PROBE && settings.probe_binary == PROBE,
+            "set both probe_package and probe_binary to {PROBE}"
+        );
+    }
     let remote = &cfg.remote[0];
     ensure!(
         !remote.restricted && remote.deploy.is_empty(),
@@ -198,36 +205,20 @@ pub(in crate::rendezvous) fn resolve(
     ))
 }
 
-pub(in crate::rendezvous) fn build_once_and_stage(
-    mut cfg: Config,
-    peers: &mut Peers,
-    smoke_only: bool,
-    cancel: &Cancellation,
-) -> Result<StagedArtifacts> {
-    let root = project_root(&cfg);
-    let libraries = library_dirs(root)?;
-    // Both launchers must use the exact search order we stage.
-    peers.local.library_path = env::join_paths(&libraries)?
-        .into_string()
-        .map_err(|_| anyhow::anyhow!("non-UTF8 library path"))?;
-    let remote = &mut peers.remote;
-    remote.library_path = (0..libraries.len())
-        .map(|i| format!("{}/lib/{i}", remote.root.display()))
-        .collect::<Vec<_>>()
-        .join(":");
+fn build_command(cfg: &Config, peers: &Peers, smoke_only: bool) -> Result<Command> {
     let mut build = Command::new("nix");
-    build.current_dir(root).args([
+    build.current_dir(project_root(cfg)).args([
         "develop",
         "--command",
         "cargo",
         "build",
         "--release",
-        "--target-dir",
-        "target",
         "-p",
         &peers.settings.probe_package,
         "--bin",
         &peers.settings.probe_binary,
+        "--target-dir",
+        "target",
     ]);
     if !smoke_only {
         build
@@ -244,6 +235,27 @@ pub(in crate::rendezvous) fn build_once_and_stage(
             .arg("--features")
             .arg(&peers.settings.game_features);
     }
+    Ok(build)
+}
+
+pub(in crate::rendezvous) fn build_once_and_stage(
+    mut cfg: Config,
+    peers: &mut Peers,
+    smoke_only: bool,
+    cancel: &Cancellation,
+) -> Result<StagedArtifacts> {
+    let root = project_root(&cfg);
+    let mut build = build_command(&cfg, peers, smoke_only)?;
+    let libraries = library_dirs(root)?;
+    // Both launchers must use the exact search order we stage.
+    peers.local.library_path = env::join_paths(&libraries)?
+        .into_string()
+        .map_err(|_| anyhow::anyhow!("non-UTF8 library path"))?;
+    let remote = &mut peers.remote;
+    remote.library_path = (0..libraries.len())
+        .map(|i| format!("{}/lib/{i}", remote.root.display()))
+        .collect::<Vec<_>>()
+        .join(":");
     cancel.check()?;
     ensure_success(build.status()?, "local rendezvous build")?;
 
@@ -397,6 +409,80 @@ mod tests {
     use super::*;
     use std::fs;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn workspace_probe_is_built_and_staged_under_its_binary_name() -> Result<()> {
+        const PROBE: &str = "chessbender-rendezvous-probe";
+        let dir = tempfile::tempdir()?;
+        let config = dir.path().join("fragpipe.toml");
+        let deployment = r#"
+            [game]
+            name = "chessbender"
+            binary = "target/release/chessbender-game"
+            assets_dir = "assets"
+            [[remote]]
+            name = "peer"
+            host = "tester@node.invalid"
+            remote_dir = "/home/tester/game"
+            [rendezvous]
+            remote = "peer"
+            local_host = "first"
+            remote_host = "second"
+            local_profile = "one"
+            remote_profile = "two"
+            probe_package = "chessbender-rendezvous-probe"
+            probe_binary = "chessbender-rendezvous-probe"
+            game_features = "chessbender/dev"
+            game_env_prefix = "CHESSBENDER"
+            [rendezvous.server]
+            domain = "relay.invalid"
+            port = 4001
+            peer_id = "relay"
+            unit = "relay.service"
+            "#;
+        fs::write(
+            &config,
+            deployment.replacen(PROBE, "thespan-rendezvous-client", 1),
+        )?;
+        assert!(resolve(&config, "peer", None, None).is_err());
+        fs::write(&config, deployment)?;
+        let (cfg, peers) = resolve(&config, "peer", None, None)?;
+        let root = dir.path().canonicalize()?;
+        assert_eq!(peers.local.probe, root.join("target/release").join(PROBE));
+        assert_eq!(
+            peers.remote.probe,
+            Path::new("/home/tester/game").join(PROBE)
+        );
+        for smoke_only in [true, false] {
+            let build = build_command(&cfg, &peers, smoke_only)?;
+            assert_eq!(build.get_current_dir(), Some(root.as_path()));
+            let mut expected = vec![
+                "develop",
+                "--command",
+                "cargo",
+                "build",
+                "--release",
+                "-p",
+                PROBE,
+                "--bin",
+                PROBE,
+                "--target-dir",
+                "target",
+            ];
+            if !smoke_only {
+                expected.extend([
+                    "-p",
+                    "chessbender",
+                    "--bin",
+                    "chessbender-game",
+                    "--features",
+                    "chessbender/dev",
+                ]);
+            }
+            assert!(build.get_args().eq(expected));
+        }
+        Ok(())
+    }
 
     #[test]
     fn unset_library_path_requires_a_usable_dev_shell_closure() -> Result<()> {

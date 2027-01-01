@@ -1006,7 +1006,7 @@ dependencies = [
 [[package]]
 name = "fleetix"
 version = "0.20.0"
-source = "git+https://github.com/caniko/fleetix?rev=262ddae841677bd946d4c005a8517cbb3ee2127d#262ddae841677bd946d4c005a8517cbb3ee2127d"
+source = "git+https://github.com/caniko/fleetix?rev=ac30327f5ea911128054766d22a5b8689c81e00f#ac30327f5ea911128054766d22a5b8689c81e00f"
 dependencies = [
  "chrono",
  "indexmap",

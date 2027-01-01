@@ -6,7 +6,8 @@ use std::process::Command;
 
 use anyhow::{Context, Result, ensure};
 use fleetix::network_exec::{
-    DaemonEvent, NetworkExecRequest, ProfileHealthReport, client::NetworkExecClient,
+    DaemonEvent, NetworkExecRequest, NetworkExecTarget, ProfileHealthReport,
+    client::NetworkExecClient,
 };
 
 use super::orchestrator::Cancellation;
@@ -41,6 +42,21 @@ fn validate_health(report: &ProfileHealthReport, host: &str, profile: &str) -> R
     Ok(())
 }
 
+fn inspect_profile(client: &NetworkExecClient, host: &str, profile: &str) -> Result<()> {
+    let report = client.inspect(profile).map_err(|mut e| {
+        // Fleetix can include the local socket in an otherwise redacted diagnostic.
+        if let NetworkExecTarget::Local { socket_path } = &client.target
+            && let Some(path) = socket_path.to_str().filter(|s| !s.is_empty())
+            && e.message.ends_with(path)
+        {
+            e.message.truncate(e.message.len() - path.len());
+            e.message.push_str("[REDACTED]");
+        }
+        anyhow::anyhow!("{host} VPN inspection failed: {e}")
+    })?;
+    validate_health(&report, host, profile)
+}
+
 pub(super) fn validate_profiles_and_exits(
     peers: &Peers,
     cancel: &Cancellation,
@@ -63,10 +79,7 @@ pub(super) fn validate_profiles_and_exits(
     ];
     for (client, host, profile) in peers {
         cancel.check()?;
-        let report = client
-            .inspect(profile)
-            .map_err(|e| anyhow::anyhow!("{host} VPN inspection failed: {:?}", e.code))?;
-        validate_health(&report, host, profile)?;
+        inspect_profile(client, host, profile)?;
     }
 
     let wan = egress(cancel, |args| {
@@ -250,6 +263,46 @@ mod tests {
     const WAN: Ipv4Addr = Ipv4Addr::new(8, 8, 8, 8);
     const LOCAL: Ipv4Addr = Ipv4Addr::new(1, 1, 1, 1);
     const REMOTE: Ipv4Addr = Ipv4Addr::new(9, 9, 9, 9);
+
+    #[cfg(unix)]
+    #[test]
+    fn inspection_reports_transport_phase_without_socket_path() -> Result<()> {
+        use std::io::{BufRead, BufReader};
+        use std::os::unix::net::UnixListener;
+
+        // Keep the address short and exercise Fragpipe's own path redaction.
+        let dir = tempfile::tempdir_in("/tmp")?;
+        let socket = dir.path().join("daemon.sock");
+        let client = NetworkExecClient::local(&socket);
+        let inspect = || {
+            inspect_profile(&client, "local", "first")
+                .unwrap_err()
+                .to_string()
+        };
+        let missing = inspect();
+        assert_eq!(
+            missing,
+            "local VPN inspection failed: ControllerDisconnected: daemon_socket_unavailable (NotFound): [REDACTED]"
+        );
+
+        let listener = UnixListener::bind(socket)?;
+        let closed = std::thread::scope(|scope| {
+            let request = scope.spawn(|| {
+                let (stream, _) = listener.accept().unwrap();
+                BufReader::new(stream)
+                    .read_line(&mut String::new())
+                    .unwrap()
+            });
+            let error = inspect();
+            assert!(request.join().unwrap() > 0);
+            error
+        });
+        assert_eq!(
+            closed,
+            "local VPN inspection failed: ControllerDisconnected: session_disconnected: read"
+        );
+        Ok(())
+    }
 
     #[test]
     fn both_peers_require_a_healthy_matching_profile() {

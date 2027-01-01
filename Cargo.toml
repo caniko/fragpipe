@@ -26,7 +26,7 @@ required-features = ["mcp"]
 anyhow = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 clap = { version = "4", features = ["derive"] }
-fleetix = { git = "https://github.com/caniko/fleetix", rev = "262ddae841677bd946d4c005a8517cbb3ee2127d", default-features = false }
+fleetix = { git = "https://github.com/caniko/fleetix", rev = "ac30327f5ea911128054766d22a5b8689c81e00f", default-features = false }
 regex = "1"
 rmcp = { version = "=3.10.0", features = ["server", "transport-io"], optional = true }
 rustix = { version = "1", features = ["process"] }
